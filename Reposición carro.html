@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Reposición carro</title>
+<style>
+  :root{
+    --bg:#14171c;
+    --panel:#1c2129;
+    --panel-2:#232a34;
+    --line:#323a46;
+    --amber:#e8a23d;
+    --amber-dim:#7a5a26;
+    --text:#eef1f5;
+    --text-dim:#98a3b3;
+    --green:#4caf7d;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;}
+  body{padding-bottom:90px;}
+
+  header{
+    position:sticky;top:0;z-index:20;
+    background:linear-gradient(180deg,#171b21,#14171c 90%);
+    border-bottom:2px solid var(--amber-dim);
+    padding:14px 16px 12px;
+  }
+  header h1{margin:0 0 2px;font-size:19px;letter-spacing:.3px;font-weight:700;}
+  header .sub{font-size:12px;color:var(--text-dim);}
+  .repeating-tick{
+    position:absolute;inset:0;pointer-events:none;opacity:.06;
+    background-image:repeating-linear-gradient(135deg,var(--amber) 0 2px, transparent 2px 14px);
+  }
+
+  .meta{display:flex;gap:8px;padding:12px 16px 4px;}
+  .meta label{
+    flex:1;display:flex;flex-direction:column;gap:4px;
+    font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.4px;
+  }
+  .meta input{
+    background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    color:var(--text);padding:9px 10px;font-size:14px;
+  }
+  .meta input:focus{outline:none;border-color:var(--amber);}
+
+  main{padding:10px 10px 0;}
+
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    margin:0 4px 10px;padding:12px 14px;
+  }
+  .card-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px;}
+  .card-ref{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;font-weight:700;color:var(--amber);}
+  .card-den{font-size:12.5px;color:var(--text-dim);margin-top:2px;}
+  .card-count{font-size:13px;font-weight:700;color:var(--green);white-space:nowrap;}
+  .card-count.full{color:var(--green);}
+  .card-count.empty{color:var(--text-dim);}
+
+  .slots{display:flex;gap:8px;}
+  .slot{
+    flex:1;aspect-ratio:1;border-radius:50%;border:2px solid var(--line);
+    background:var(--bg);color:var(--text-dim);
+    display:flex;align-items:center;justify-content:center;
+    font-size:14px;font-weight:700;
+  }
+  .slot.on{
+    background:var(--green);border-color:var(--green);color:#0b1a10;
+  }
+  .slot:active{transform:scale(.92);}
+
+  footer{
+    position:fixed;left:0;right:0;bottom:0;z-index:30;
+    background:linear-gradient(0deg,#14171c 70%, rgba(20,23,28,0));
+    padding:10px 12px 14px;
+  }
+  .footer-inner{
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:10px 12px;display:flex;align-items:center;gap:8px;
+    box-shadow:0 6px 24px rgba(0,0,0,.4);
+  }
+  .footer-label{flex:1;font-size:11px;color:var(--text-dim);line-height:1.3;}
+  .footer-label b{display:block;color:var(--text);font-size:13px;}
+  .btn-clear{
+    background:transparent;color:var(--text-dim);border:1px solid var(--line);
+    border-radius:9px;padding:11px 16px;font-size:13px;font-weight:700;
+  }
+  .btn-clear:active{transform:scale(.96);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="repeating-tick"></div>
+  <h1>Reposición carro</h1>
+  <div class="sub">Desmarca los huecos que necesites reponer · se guarda solo en este teléfono</div>
+</header>
+
+<div class="meta">
+  <label>Fecha
+    <input type="date" id="fecha">
+  </label>
+</div>
+
+<main id="cards"></main>
+
+<footer>
+  <div class="footer-inner">
+    <div class="footer-label">Reposición del día<br><b id="footerDate">—</b></div>
+    <button class="btn-clear" id="clearBtn">🗑 Vaciar</button>
+  </div>
+</footer>
+
+<script>
+const REFS = [
+  { ref: "2F0 803 531",   den: "" },
+  { ref: "2F0 813 114",   den: "" },
+  { ref: "3FA 813 301",   den: "" },
+  { ref: "2G7 809 851",   den: "" },
+  { ref: "2G7 809 852",   den: "" },
+  { ref: "2GM 809 851 A", den: "" },
+  { ref: "2GM 809 852 A", den: "" },
+  { ref: "2GM 813 301",   den: "" },
+];
+const SLOTS = 6;
+const STORAGE_KEY = "reposicion_carro_v1";
+
+let state = { fecha:"", days:{} }; // days[fecha][ref] = [bool x6]
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){ state = JSON.parse(raw); }
+  }catch(e){ /* seguimos solo en memoria si falla */ }
+  if(!state.days) state.days = {};
+}
+function saveState(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch(e){ /* si falla, los datos siguen disponibles en memoria durante esta sesión */ }
+}
+
+function blankSlots(){ return new Array(SLOTS).fill(true); }
+
+function currentDay(){
+  const k = state.fecha || "";
+  if(!state.days[k]) state.days[k] = {};
+  const day = state.days[k];
+  REFS.forEach(r=>{
+    if(!Array.isArray(day[r.ref]) || day[r.ref].length !== SLOTS){
+      day[r.ref] = blankSlots();
+    }
+  });
+  return day;
+}
+
+const fechaEl = document.getElementById("fecha");
+const cardsEl = document.getElementById("cards");
+const footerDateEl = document.getElementById("footerDate");
+
+function render(){
+  fechaEl.value = state.fecha || "";
+  footerDateEl.textContent = state.fecha ? new Date(state.fecha+"T00:00:00").toLocaleDateString("es-ES") : "—";
+
+  const day = currentDay();
+  cardsEl.innerHTML = "";
+
+  REFS.forEach(r=>{
+    const slots = day[r.ref];
+    const count = slots.filter(Boolean).length;
+
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="card-top">
+        <div>
+          <div class="card-ref">${r.ref}</div>
+          ${r.den ? `<div class="card-den">${r.den}</div>` : ""}
+        </div>
+        <div class="card-count ${count===SLOTS?"full":(count===0?"empty":"")}" data-count-for="${r.ref}">${count}/${SLOTS}</div>
+      </div>
+      <div class="slots" data-ref="${r.ref}">
+        ${slots.map((on,i)=>`<button type="button" class="slot ${on?"on":""}" data-ref="${r.ref}" data-idx="${i}">${i+1}</button>`).join("")}
+      </div>
+    `;
+    cardsEl.appendChild(card);
+  });
+
+  cardsEl.querySelectorAll(".slot").forEach(btn=>{
+    btn.addEventListener("click", onSlotClick);
+  });
+}
+
+function onSlotClick(e){
+  const { ref, idx } = e.target.dataset;
+  const day = currentDay();
+  const slots = day[ref];
+  slots[idx] = !slots[idx];
+  saveState();
+
+  const count = slots.filter(Boolean).length;
+  const btn = e.target;
+  btn.classList.toggle("on", slots[idx]);
+  const counter = cardsEl.querySelector(`.card-count[data-count-for="${CSS.escape(ref)}"]`);
+  if(counter){
+    counter.textContent = `${count}/${SLOTS}`;
+    counter.className = "card-count " + (count===SLOTS ? "full" : (count===0 ? "empty" : ""));
+  }
+}
+
+fechaEl.addEventListener("change", ()=>{
+  state.fecha = fechaEl.value;
+  saveState();
+  render();
+});
+
+const clearBtnEl = document.getElementById("clearBtn");
+let clearArmed = false;
+let clearArmedTimeout = null;
+
+clearBtnEl.addEventListener("click", ()=>{
+  if(!clearArmed){
+    clearArmed = true;
+    clearBtnEl.textContent = "⚠️ Toca otra vez para vaciar";
+    clearBtnEl.style.color = "#ff8080";
+    clearBtnEl.style.borderColor = "#ff8080";
+    clearArmedTimeout = setTimeout(()=>{
+      clearArmed = false;
+      clearBtnEl.textContent = "🗑 Vaciar";
+      clearBtnEl.style.color = "";
+      clearBtnEl.style.borderColor = "";
+    }, 3000);
+    return;
+  }
+  clearTimeout(clearArmedTimeout);
+  clearArmed = false;
+  clearBtnEl.textContent = "🗑 Vaciar";
+  clearBtnEl.style.color = "";
+  clearBtnEl.style.borderColor = "";
+
+  state.days[state.fecha || ""] = {};
+  saveState();
+  render();
+});
+
+// ---------- INIT ----------
+loadState();
+if(!state.fecha){
+  const today = new Date();
+  state.fecha = today.toISOString().slice(0,10);
+}
+render();
+</script>
+</body>
+</html>
